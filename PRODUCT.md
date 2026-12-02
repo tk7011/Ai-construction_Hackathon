@@ -16,10 +16,10 @@ Turn a received LV (GAEB XML, GAEB 90 or PDF) into a pre-bid decision: errors an
 It prices risk instead of just listing it: every finding carries probability × cost in €, the estimator approves or dismisses it, and the remaining open risks flow into a bidding simulation (Friedman-style competitor model) that recommends a markup and shows the winner's curse.
 
 ## Operating Context
-Runs locally as a Streamlit app. Plain-code rules, prices and simulation run on the machine; LV text goes to the Claude API only when an AI button is clicked, and can be swapped for a local Ollama model. Demo data: `data/sample/LV_Demo_Erdarbeiten.pdf`.
+Runs locally (Streamlit today, React + FastAPI in progress). Plain-code rules, prices and simulation run on the machine; LV text goes to the Claude API only when an AI button is clicked, and can be swapped for a local Ollama model. Demo data: `data/sample/LV_Demo_Erdarbeiten.pdf`.
 
 ## Capabilities and Constraints
-- Must stay a Streamlit app (redesign via theme, fonts, layout and custom CSS; no separate frontend).
+- Being rebuilt as a React web frontend on a FastAPI wrapper around the existing Python `core/` (Dec 2026); the Streamlit app stays as a fallback until the new UI covers everything.
 - The 4-step flow stays: Step 1 Prices and triage → Step 2 Checks (rounds 1–3) → Step 3 Bid decision → Step 4 Risk report.
 - Charts: matplotlib (`app/bid_chart.py`) and Plotly in `app/main.py`.
 

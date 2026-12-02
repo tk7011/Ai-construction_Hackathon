@@ -4,15 +4,36 @@ Contractor-side tool (TUM.ai Construction Hackathon, Challenge A). An estimator 
 before bidding: errors and risks in three approval rounds, a € value and an action per risk, a bid simulation,
 and a downloadable risk report.
 
-## Run
+## Run (new React app)
+Needs Python 3.11+ and Node 20+.
 ```bash
 pip install -r requirements.txt
-# put the challenge files (GAEB .X83/.D86, PDFs) into data/private/  (git-ignored)
+cd web && npm install && npm run build && cd ..
+python -m backend.server          # open http://localhost:8000 and click "Try the demo LV"
+```
+For frontend work, run `python -m backend.server` and, in a second terminal, `cd web && npm run dev`
+(http://localhost:5173, forwards `/api` to the backend).
+
+Put the challenge files (GAEB .X83/.D86, PDFs) into `data/private/` (git-ignored) to get real reference prices
+and the private samples.
+
+## Run (original Streamlit app)
+```bash
 streamlit run app/main.py
 ```
-Round 3 needs a model: set `ANTHROPIC_API_KEY` (or paste it in the sidebar), or run Ollama locally.
+
+Round 3 needs a model: set `ANTHROPIC_API_KEY` (or paste it in the app), or run Ollama locally.
 Model: `LV_CLAUDE_MODEL` (default claude-haiku-5-5) / `LV_OLLAMA_MODEL` (default qwen2.5:7b).
 AI answers are cached in `data/cache/llm/`, so re-runs are free and instant.
+
+## Structure
+| Part | Where |
+|---|---|
+| Pipeline (all logic) | `core/` |
+| HTTP API around the pipeline | `backend/server.py` (FastAPI) |
+| React frontend | `web/` (Vite + React, hand-drawn SVG charts) |
+| Original Streamlit UI | `app/` |
+| Product and design notes | `PRODUCT.md`, `DESIGN.md` |
 
 ## Pipeline
 | Step | Module | How |

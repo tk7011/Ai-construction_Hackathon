@@ -1,33 +1,31 @@
-# Design: "Bautabellen"
+# Design
 
-The visual world of LV Risk Check is the engineer's reference book (Schneider Bautabellen):
-a bottle-green shell, black + green two-colour print on white, dense ruled tables, and thumb-index
-tabs on the page edge. Red appears only where money is lost.
+## React app (`web/`): "Floodlit site"
 
-## Tokens
+A construction site at night under floodlights. Near-black ground, warm floodlight-white text,
+high-visibility lime for what needs action, orange for money priced in or at stake, red only for money lost.
+Inspiration for the finish level: dark dashboards with big rounded panels, pill controls, condensed display type,
+dot-matrix and hatched charts.
 
-| Role | Value | Where |
-|---|---|---|
-| Green (shell, primary, step blocks) | `#1D4A3A` | config.toml, `GREEN` |
-| Mid green (data series) | `#6E9A85` | `MID` |
-| Light green (ranges, lost tenders) | `#CFDDD5` | `LIGHT` (bid_chart.py) |
-| Tint (summary panel, inputs) | `#F1F5F2` | `TINT` |
-| Ink (text, metric rules) | `#141A17` | `INK` |
-| Muted text | `#56625C` (6.3:1 on white) | `MUTED` |
-| Rules | `#D5DED8` | `RULE` |
-| Red (money lost only) | `#B3261E` | `RED` |
+| Role | Value |
+|---|---|
+| Ground | `#0E0F11` |
+| Panel / raised | `#17191C` / `#1F2226` |
+| Line | `#2B2F34` |
+| Text / muted | `#F1EEE6` / `#A3A7AD` (7.4:1 on panel) |
+| High-vis lime (actions, € at risk) | `#D4F34A` on ink `#141709` |
+| Orange (price in, biggest risk) | `#FF8A3D` |
+| Red (money lost) | `#FF5F52` |
 
-Type: Barlow (text, 400/500/600) and Barlow Semi Condensed (headings and figures, 600/700),
-self-hosted in `app/static/fonts` (SIL OFL, see `OFL.txt`). Matplotlib charts load the same files.
+Type: Archivo variable (wdth axis, self-hosted via `@fontsource-variable/archivo`). Display = 72 % width,
+800 weight, uppercase; figures = 80 % width, 800. Radii 26 / 18 / pill.
 
-## Components
+Components: step pills with counts, KPI strip with one lime hero, the one glowing "danger" card for the biggest
+open risk, AI bar for the model steps, hand-drawn SVG charts in `web/src/Charts.jsx` (burn-down bars,
+markup curve, competitor range pills, dot-matrix tenders, hatched loss bars). All tokens live in `web/src/index.css`.
 
-- **Step heading**: number in a green block, heading beside it, 3px green rule under the full width.
-- **Thumb index**: fixed green tabs 1–4 on the right edge; hover or focus slides out the step name.
-  Hidden below 900px.
-- **Summary strip**: the only tinted panel; five key figures in green, separated by hairlines.
-- **Metric cells**: no cards; a 2px ink rule on top, uppercase label, condensed figure.
-- **Subsections (h3)**: a 1px rule above, no dividers between rounds.
+## Streamlit app (`app/`): "Bautabellen"
 
-The palette is defined in three places that must stay in sync: `.streamlit/config.toml`,
-`app/main.py` (CSS and Plotly) and `app/bid_chart.py` (matplotlib).
+The engineer's reference book: bottle-green shell `#1D4A3A`, black + green print on white, red `#B3261E` only for
+money lost, Barlow / Barlow Semi Condensed (self-hosted, `app/static/fonts`). Tokens in `.streamlit/config.toml`,
+`app/main.py` and `app/bid_chart.py`.
