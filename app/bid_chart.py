@@ -1,22 +1,31 @@
-"""Charts for the bid section, in the app's blue-and-white style (matplotlib).
+"""Charts for the bid section, in the app's "Bautabellen" print style (matplotlib).
 
 - bid_chart:     what each competitor might bid (Yassine's chart, restyled)
 - tenders_chart: the 10,000 simulated tenders: competitor bid to beat vs our bid
 - profit_chart:  our profit in the tenders we win; the red part is the winner's curse
 """
+from pathlib import Path
+
 import numpy as np
+from matplotlib import font_manager, rcParams
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 
-# Same colours as app/main.py and .streamlit/config.toml
-BLUE = "#1F3A5F"        # our bid, titles
-MID = "#4A6F9C"         # competitor medians, histogram bars
-LIGHT = "#C9D6E6"       # ranges, lost tenders
-GRID = "#E1E8F0"
-INK = "#1B2430"
-MUTED = "#5B6B7F"
-RED = "#C0392B"         # money lost
+# Same palette as app/main.py and .streamlit/config.toml: black + green print, red only for money lost
+GREEN = "#1D4A3A"       # our bid, titles
+MID = "#6E9A85"         # competitor medians, histogram bars
+LIGHT = "#CFDDD5"       # ranges, lost tenders
+GRID = "#E3EAE5"
+INK = "#141A17"
+MUTED = "#56625C"
+RED = "#B3261E"         # money lost
 WHITE = "#FFFFFF"
+
+# Barlow, the app's text face, so chart labels match the page
+_FONTS = Path(__file__).resolve().parent / "static" / "fonts"
+for _ttf in _FONTS.glob("*.ttf"):
+    font_manager.fontManager.addfont(str(_ttf))
+rcParams["font.family"] = ["Barlow", "DejaVu Sans"]
 
 EUR = FuncFormatter(lambda x, _: f"−€{abs(x):,.0f}" if x < 0 else f"€{x:,.0f}")
 
@@ -47,8 +56,8 @@ def bid_chart(estimates, our_bid):
         labels.append(f"{row.name}   €{mid:,.0f}")
         ax.plot([low, high], [y, y], color=LIGHT, lw=8, solid_capstyle="round")
         ax.plot(mid, y, "o", color=MID, markersize=9, markeredgecolor=WHITE)
-    ax.axvline(our_bid, color=BLUE, linestyle="--", linewidth=2)
-    ax.set_title(f"Our recommended bid   €{our_bid:,.0f}", loc="left", color=BLUE, pad=14, weight="bold")
+    ax.axvline(our_bid, color=GREEN, linestyle="--", linewidth=2)
+    ax.set_title(f"Our recommended bid   €{our_bid:,.0f}", loc="left", color=GREEN, pad=14, weight="bold")
     ax.set_yticks(range(len(ordered)), labels)
     ax.set_ylim(len(ordered) - .45, -.55)
     _style(ax, "Simulated bid price")
@@ -79,11 +88,11 @@ def tenders_chart(decisive_bid, our_bid, award_rule="lowest"):
            label="We lose (a competitor is cheaper)")
     ax.bar(centers[won], counts[won], width[won], color=MID, edgecolor=WHITE, linewidth=.5,
            label="We win")
-    ax.axvline(our_bid, color=BLUE, linestyle="--", linewidth=2)
+    ax.axvline(our_bid, color=GREEN, linestyle="--", linewidth=2)
     share = float((bids > our_bid).mean())
     what = "lowest" if award_rule == "lowest" else "second-lowest"
     ax.set_title(f"{bids.size:,} simulated tenders · {what} competitor bid vs our bid €{our_bid:,.0f} · "
-                 f"we win {share:.0%}", loc="left", color=BLUE, pad=12, weight="bold", fontsize=11)
+                 f"we win {share:.0%}", loc="left", color=GREEN, pad=12, weight="bold", fontsize=11)
     ax.set_yticks([])
     ax.legend(frameon=False, loc="upper right", fontsize=9, labelcolor=INK)
     _style(ax, f"{what.capitalize()} competitor bid in each simulated tender")
@@ -114,7 +123,7 @@ def profit_chart(profit, wins):
     ax.axvline(0, color=INK, linewidth=1)
     curse = float((p < 0).mean())
     ax.set_title(f"Profit in the {p.size:,} tenders we win · average €{p.mean():,.0f} · "
-                 f"{curse:.0%} of wins lose money (winner's curse)", loc="left", color=BLUE, pad=12,
+                 f"{curse:.0%} of wins lose money (winner's curse)", loc="left", color=GREEN, pad=12,
                  weight="bold", fontsize=11)
     ax.set_yticks([])
     ax.legend(frameon=False, loc="upper left", fontsize=9, labelcolor=INK)
@@ -160,8 +169,8 @@ def paths_chart(profit, wins, planned, n_lines=300, shown=None, seed=7):
             ax.add_collection(LineCollection(segs, colors=colour, linewidths=.8, alpha=alpha, zorder=z))
 
     ax.axhline(0, color=INK, lw=1, zorder=4)
-    ax.axhline(planned, color=BLUE, lw=1.2, ls="--", zorder=4)
-    ax.text(100.5, planned, " planned", va="center", color=BLUE, fontsize=9)
+    ax.axhline(planned, color=GREEN, lw=1.2, ls="--", zorder=4)
+    ax.text(100.5, planned, " planned", va="center", color=GREEN, fontsize=9)
     ax.text(100.5, 0, " break-even", va="center", color=INK, fontsize=9)
     ax.set_xlim(0, 100)
     lo, hi = np.percentile(paths, [0.5, 99.5])
@@ -170,7 +179,7 @@ def paths_chart(profit, wins, planned, n_lines=300, shown=None, seed=7):
 
     share = float(lost[:shown].mean())
     ax.set_title(f"{shown:,} of {n:,} won tenders drawn · {share:.0%} end below €0",
-                 loc="left", color=BLUE, pad=12, weight="bold", fontsize=11)
+                 loc="left", color=GREEN, pad=12, weight="bold", fontsize=11)
     ax.set_facecolor(WHITE)
     ax.yaxis.set_major_formatter(EUR)
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}%"))
