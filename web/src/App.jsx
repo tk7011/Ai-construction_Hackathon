@@ -133,11 +133,11 @@ function Start({ onLoaded, setError }) {
       <div className="card">
         <div className="card-head"><h2>Four steps, one decision</h2></div>
         <ol className="start-list">
-          {[['Prices and triage', 'Reference prices and the few items that carry 80 % of the value', 'var(--green-2)'],
-            ['Checks', 'Three rounds of findings, each priced as probability × cost in €', 'var(--blue)'],
-            ['Bid decision', '10,000 simulated tenders against your competitors', 'var(--pink)'],
-            ['Risk report', 'Excel with every finding, its action and the questions to the client', 'var(--orange)']].map(([t, d, c], i) => (
-            <li key={t}><span className="num" style={{ background: c }}>{i + 1}</span><div><b>{t}</b><span>{d}</span></div></li>
+          {[['Prices and triage', 'Reference prices and the few items that carry 80 % of the value', 'green'],
+            ['Checks', 'Three rounds of findings, each priced as probability × cost in €', 'blue'],
+            ['Bid decision', '10,000 simulated tenders against your competitors', 'pink'],
+            ['Risk report', 'Excel with every finding, its action and the questions to the client', 'orange']].map(([t, d, c], i) => (
+            <li key={t}><span className={`num pill ${c}`}>{i + 1}</span><div><b>{t}</b><span>{d}</span></div></li>
           ))}
         </ol>
       </div>
