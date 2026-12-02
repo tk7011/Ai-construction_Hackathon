@@ -39,15 +39,19 @@ TAGS = ["ask", "price_in", "document", "get_quote", "flag"]
 
 SAMPLE_DIR = ROOT / "data" / "private"  # challenge LVs, git-ignored
 LV_SUFFIXES = {".x83", ".x84", ".x86", ".d83", ".d84", ".d86", ".pdf"}   # pickable in the sidebar
-PROJECT_OPTION = "▶ Demo project 79-222 (all trade LVs, PDF)"
+PROJECT_OPTION = "Demo project 79-222 (all trade LVs, PDF)"
 
-# Colours: change these to match your .streamlit/config.toml (BLUE_FILL = same blue as RGB with 12 % opacity)
+# Colours: one palette for the app, Plotly and the matplotlib charts (app/bid_chart.py).
+# BLUE is also primaryColor in .streamlit/config.toml. BLUE_FILL = BLUE at 12 % opacity.
 BLUE = "#1F3A5F"
 BLUE_FILL = "rgba(31,58,95,0.12)"
+MID = "#4A6F9C"
+INK = "#1B2430"
+MUTED = "#5B6B7F"   # 5.6:1 on white, 5.2:1 on LIGHT (WCAG AA)
 LIGHT = "#F3F6FA"
 BORDER = "#E1E8F0"
 
-st.set_page_config(page_title="LV Risk Check", page_icon="🏗️", layout="wide")
+st.set_page_config(page_title="LV Risk Check", page_icon=":material/construction:", layout="wide")
 
 
 def inject_style() -> None:
@@ -56,14 +60,20 @@ def inject_style() -> None:
         f"""
         <style>
         .block-container {{padding-top: 1.5rem; padding-bottom: 3rem; max-width: 1400px;}}
-        h1 {{font-size: 1.9rem; margin-bottom: 0.2rem;}}
-        .block-container h2 {{border-bottom: 2px solid {BLUE}; padding-bottom: 0.3rem; margin-top: 2rem;}}
-        h3 {{margin-top: 1.2rem;}}
+        h1 {{font-size: 1.9rem; margin-bottom: 0.2rem; letter-spacing: -0.02em;}}
+        .block-container h2 {{border-bottom: 2px solid {BLUE}; padding-bottom: 0.3rem; margin: 3rem 0 0.75rem;}}
+        .block-container h3 {{margin-top: 1.5rem;}}
+        p, li {{text-wrap: pretty;}}
+        /* Streamlit's caption grey (#767c83) is 4.2:1 on white: below WCAG AA */
+        div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p {{color: {MUTED}; opacity: 1;}}
+        div[data-testid="stSliderThumbValue"], div[data-testid="stSliderThumbValue"] p {{white-space: nowrap; font-variant-numeric: tabular-nums;}}
         div[data-testid="stMetric"] {{
-            background: {LIGHT}; border: 1px solid {BORDER}; border-radius: 10px; padding: 0.7rem 1rem;
+            background: {LIGHT}; border: 1px solid {BORDER}; border-radius: 12px; padding: 0.7rem 1rem;
         }}
-        div[data-testid="stMetricLabel"] p {{font-size: 0.8rem; color: #5B6B7F;}}
-        div[data-testid="stMetricValue"] {{font-size: 1.6rem;}}
+        div[data-testid="stMetricLabel"] p {{font-size: 0.8rem; color: {MUTED};}}
+        div[data-testid="stMetricValue"] {{font-size: 1.6rem; font-variant-numeric: tabular-nums;}}
+        ::selection {{background: {BLUE}; color: #FFFFFF;}}
+        :focus-visible {{outline: 2px solid {BLUE}; outline-offset: 2px;}}
         footer {{visibility: hidden;}}
         </style>
         """,
@@ -177,10 +187,9 @@ def round_view(title: str, key: str, risks: list[Risk]) -> None:
 
     main_risks = [r for r in risks if r.tag != "flag"]
     info = [r for r in risks if r.tag == "flag"]
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Findings to decide", len(main_risks))
-    c2.metric("€ at risk in this round", f"€{open_exposure(risks):,.0f}")
-    c3.metric("Info flags", len(info))
+    st.markdown(f"**{len(main_risks)}** finding{'s' if len(main_risks) != 1 else ''} to decide · "
+                f"**€{open_exposure(risks):,.0f}** at risk in this round · "
+                f"{len(info)} info flag{'s' if len(info) != 1 else ''}")
 
     for label, subset, sub_key in (("Findings", main_risks, "main"), (f"Info flags ({len(info)})", info, "info")):
         if not subset:
@@ -275,12 +284,13 @@ def main() -> None:
 
     # ---- The LV
     st.subheader(f"{boq.project} · {boq.source_file}")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Items", len(boq.items))
-    c2.metric("Notes / conditions", len(boq.notes))
-    c3.metric("Lump-sum items", sum(1 for i in boq.items if i.item_type == "lump_sum"))
-    c4.metric("Optional items", sum(1 for i in boq.items if i.item_type == "optional"))
-    st.caption(f"GAEB phase {boq.phase} · created with {boq.program or 'unknown software'}")
+    facts = [f"**{len(boq.items)}** items", f"**{len(boq.notes)}** notes / conditions",
+             f"**{sum(1 for i in boq.items if i.item_type == 'lump_sum')}** lump-sum",
+             f"**{sum(1 for i in boq.items if i.item_type == 'optional')}** optional"]
+    st.markdown(" · ".join(facts))
+    origin = [f"GAEB phase {boq.phase}" if boq.phase else "", f"created with {boq.program}" if boq.program else ""]
+    if any(origin):
+        st.caption(" · ".join(o for o in origin if o))
 
     df = items_table(boq)
     with st.expander(f"All items ({len(boq.items)})"):
@@ -451,7 +461,6 @@ def main() -> None:
 def bid_section(risks: dict, lv_value: float, boq, llm) -> None:
     """Monte Carlo: chance of winning and expected profit per markup, with what-if sliders."""
     st.header("Step 3 · Bid decision")
-    st.caption("Chance of winning vs markup")
     all_risks = (risks.get("spec") or []) + risks["r1"] + risks["r2"] + (risks["r3"] or [])
     priced_in, open_list = open_risks_from(all_risks)
 
@@ -474,11 +483,11 @@ def bid_section(risks: dict, lv_value: float, boq, llm) -> None:
     rule = c3.selectbox("Award rule", ["lowest", "second_lowest"],
                         format_func=lambda r: "Lowest bid wins (Germany)" if r == "lowest" else "Second lowest wins")
     c4, c5, c6 = st.columns(3)
-    comp_markup = c4.slider("Competitors' typical markup", 0.0, 0.15, 0.05, 0.005, format="%.3f")
-    spread = c5.slider("Estimating error (how far bids scatter)", 0.01, 0.15, 0.05, 0.005, format="%.3f")
-    min_margin = c6.slider("Lowest markup we accept", 0.0, 0.10, 0.01, 0.005, format="%.3f")
-    material = st.slider("What-if: material / price level change after bidding", -0.10, 0.30, 0.0, 0.01,
-                         format="%.2f", help="Applied to the material share (40%) of the true cost")
+    comp_markup = c4.slider("Competitors' typical markup", 0.0, 15.0, 5.0, 0.5, format="%.1f%%") / 100
+    spread = c5.slider("Estimating error (how far bids scatter)", 1.0, 15.0, 5.0, 0.5, format="%.1f%%") / 100
+    min_margin = c6.slider("Lowest markup we accept", 0.0, 10.0, 1.0, 0.5, format="%.1f%%") / 100
+    material = st.slider("What-if: material / price level change after bidding", -10, 30, 0, 1,
+                         format="%+d%%", help="Applied to the material share (40%) of the true cost") / 100
 
     bidders = bidder_section(boq, lv_value, llm, n_comp, comp_markup)
     inp = SimInput(bidders=bidders, cost_estimate=cost, n_competitors=n_comp, competitor_markup_mean=comp_markup,
@@ -507,7 +516,7 @@ def bid_section(risks: dict, lv_value: float, boq, llm) -> None:
                "Red lines end below €0.")
     planned = res.best_bid - cost
     fan = st.empty()
-    if st.button("▶ Play simulation live"):
+    if st.button("Play simulation live", icon=":material/play_arrow:"):
         for k in list(range(10, 300, 15)) + [300]:
             fan.pyplot(paths_chart(res.best_profit, res.best_wins, planned, shown=k), width="stretch")
             time.sleep(0.08)
@@ -533,13 +542,20 @@ def bid_section(risks: dict, lv_value: float, boq, llm) -> None:
 
     x = res.markups * 100
     fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(go.Scatter(x=x, y=res.win_prob * 100, name="Chance of winning (%)"), secondary_y=False)
-    fig.add_trace(go.Scatter(x=x, y=res.expected_profit, name="Expected profit (€)"), secondary_y=True)
-    fig.add_vline(x=s["markup"] * 100, line_dash="dash", annotation_text="recommended")
-    fig.update_layout(height=380, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.12))
-    fig.update_xaxes(title_text="Markup on our cost (%)")
-    fig.update_yaxes(title_text="Chance of winning (%)", secondary_y=False)
-    fig.update_yaxes(title_text="Expected profit (€)", secondary_y=True)
+    fig.add_trace(go.Scatter(x=x, y=res.win_prob * 100, name="Chance of winning",
+                             line=dict(color=BLUE, width=2.5)), secondary_y=False)
+    fig.add_trace(go.Scatter(x=x, y=res.expected_profit, name="Expected profit",
+                             line=dict(color=MID, width=2.5, dash="dot")), secondary_y=True)
+    fig.add_vline(x=s["markup"] * 100, line_dash="dash", line_color=INK, line_width=1.5)
+    fig.add_annotation(x=s["markup"] * 100, y=1, yref="paper", yanchor="bottom", showarrow=False,
+                       text=f"recommended {s['markup']:+.1%}", font=dict(color=INK))
+    fig.update_layout(template="plotly_white", height=400, margin=dict(l=10, r=10, t=30, b=10),
+                      legend=dict(orientation="h", x=0, y=-0.22), font=dict(color=INK), hovermode="x unified")
+    fig.update_xaxes(title_text="Markup on our cost", ticksuffix="%", gridcolor=BORDER)
+    fig.update_yaxes(title_text="Chance of winning", ticksuffix="%", range=[0, 100], gridcolor=BORDER,
+                     secondary_y=False)
+    fig.update_yaxes(title_text="Expected profit", tickprefix="€", tickformat=",.0f", showgrid=False,
+                     tickmode="auto", nticks=6, secondary_y=True)
     st.plotly_chart(fig, width="stretch")
     st.caption(f"{inp.runs:,} simulated tenders. Too low: you win, but often lose money (winner's curse). "
                f"Too high: you rarely win. Model: classic bidding theory (Friedman 1956) plus the risks found above.")
@@ -563,13 +579,16 @@ def exposure_chart(risks: dict) -> None:
     st.subheader("€ at risk left unhandled")
     fig = go.Figure(go.Scatter(
         x=labels, y=values, mode="lines+markers+text",
-        text=[f"€{v:,.0f}" for v in values], textposition="top center",
+        text=[f"€{v:,.0f}" for v in values],
+        textposition=["top right"] + ["top center"] * (len(values) - 1),
         line=dict(color=BLUE, width=3), marker=dict(size=10),
-        fill="tozeroy", fillcolor=BLUE_FILL,
+        fill="tozeroy", fillcolor=BLUE_FILL, cliponaxis=False,
     ))
     fig.update_layout(
-        template="plotly_white", height=340, margin=dict(l=10, r=10, t=30, b=10),
-        yaxis=dict(title="€", range=[0, max(start * 1.3, 1)]), showlegend=False,
+        template="plotly_white", height=340, margin=dict(l=40, r=40, t=30, b=10), font=dict(color=INK),
+        yaxis=dict(title=None, range=[0, max(start * 1.3, 1)], tickprefix="€", tickformat=",.0f",
+                   gridcolor=BORDER),
+        showlegend=False,
     )
     if start > 0:
         share = 1 - values[-1] / start
