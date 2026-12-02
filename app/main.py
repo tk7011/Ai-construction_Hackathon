@@ -41,44 +41,125 @@ SAMPLE_DIR = ROOT / "data" / "private"  # challenge LVs, git-ignored
 LV_SUFFIXES = {".x83", ".x84", ".x86", ".d83", ".d84", ".d86", ".pdf"}   # pickable in the sidebar
 PROJECT_OPTION = "Demo project 79-222 (all trade LVs, PDF)"
 
-# Colours: one palette for the app, Plotly and the matplotlib charts (app/bid_chart.py).
-# BLUE is also primaryColor in .streamlit/config.toml. BLUE_FILL = BLUE at 12 % opacity.
-BLUE = "#1F3A5F"
-BLUE_FILL = "rgba(31,58,95,0.12)"
-MID = "#4A6F9C"
-INK = "#1B2430"
-MUTED = "#5B6B7F"   # 5.6:1 on white, 5.2:1 on LIGHT (WCAG AA)
-LIGHT = "#F3F6FA"
-BORDER = "#E1E8F0"
+# Visual world "Bautabellen" (the engineer's reference book): bottle-green shell, black + green
+# two-colour print on white, red only for money lost. Same values in .streamlit/config.toml and
+# app/bid_chart.py. Contrast on white: INK 17:1, GREEN 10:1, MUTED 6.3:1, RED 6.6:1.
+GREEN = "#1D4A3A"
+GREEN_FILL = "rgba(29,74,58,0.12)"
+MID = "#6E9A85"
+INK = "#141A17"
+MUTED = "#56625C"
+TINT = "#F1F5F2"
+RULE = "#D5DED8"
+RED = "#B3261E"
+
+STEPS = [("step-1", "1", "Prices"), ("step-2", "2", "Checks"), ("step-3", "3", "Bid"), ("step-4", "4", "Report")]
 
 st.set_page_config(page_title="LV Risk Check", page_icon=":material/construction:", layout="wide")
 
 
 def inject_style() -> None:
-    """Spacing, metric cards, step headers. CSS selectors can change between Streamlit versions."""
+    """Type, rules, thumb index, metric cells. CSS selectors can change between Streamlit versions."""
     st.markdown(
         f"""
         <style>
-        .block-container {{padding-top: 1.5rem; padding-bottom: 3rem; max-width: 1400px;}}
-        h1 {{font-size: 1.9rem; margin-bottom: 0.2rem; letter-spacing: -0.02em;}}
-        .block-container h2 {{border-bottom: 2px solid {BLUE}; padding-bottom: 0.3rem; margin: 3rem 0 0.75rem;}}
-        .block-container h3 {{margin-top: 1.5rem;}}
+        .block-container {{padding-top: 2rem; padding-bottom: 4rem; max-width: 1360px;}}
+        h1 {{letter-spacing: -0.02em; margin-bottom: 0;}}
+        .block-container h3 {{margin-top: 1.75rem; padding-top: 0.6rem; border-top: 1px solid {RULE};}}
         p, li {{text-wrap: pretty;}}
-        /* Streamlit's caption grey (#767c83) is 4.2:1 on white: below WCAG AA */
+        /* Streamlit's caption grey is 4.2:1 on white: below WCAG AA */
         div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p {{color: {MUTED}; opacity: 1;}}
-        div[data-testid="stSliderThumbValue"], div[data-testid="stSliderThumbValue"] p {{white-space: nowrap; font-variant-numeric: tabular-nums;}}
-        div[data-testid="stMetric"] {{
-            background: {LIGHT}; border: 1px solid {BORDER}; border-radius: 12px; padding: 0.7rem 1rem;
-        }}
-        div[data-testid="stMetricLabel"] p {{font-size: 0.8rem; color: {MUTED};}}
-        div[data-testid="stMetricValue"] {{font-size: 1.6rem; font-variant-numeric: tabular-nums;}}
-        ::selection {{background: {BLUE}; color: #FFFFFF;}}
-        :focus-visible {{outline: 2px solid {BLUE}; outline-offset: 2px;}}
+        div[data-testid="stSliderThumbValue"], div[data-testid="stSliderThumbValue"] p {{
+            white-space: nowrap; font-variant-numeric: tabular-nums;}}
+
+        /* Step headings: the section number printed in a green block, a full-width rule underneath */
+        .step-head {{display: flex; align-items: stretch; gap: 0.9rem; margin: 3.5rem 0 1rem;
+            border-bottom: 3px solid {GREEN}; scroll-margin-top: 1rem;}}
+        .step-head .no {{background: {GREEN}; color: #FFFFFF; font-family: "Barlow Semi Condensed", sans-serif;
+            font-weight: 700; font-size: 1.9rem; line-height: 1; min-width: 3rem; display: flex;
+            align-items: center; justify-content: center; padding: 0.45rem 0.6rem 0.3rem;}}
+        .step-head h2 {{margin: 0; padding: 0.35rem 0 0.25rem; font-size: 1.9rem;}}
+        .step-head .hint {{margin-left: auto; align-self: flex-end; color: {MUTED}; font-size: 0.85rem;
+            padding-bottom: 0.4rem;}}
+
+        /* Metric cells: ruled like a table, no cards */
+        div[data-testid="stMetric"] {{background: transparent; border: none; border-top: 2px solid {INK};
+            border-radius: 0; padding: 0.5rem 0.1rem 0.2rem;}}
+        div[data-testid="stMetricLabel"] p {{font-size: 0.8rem; color: {MUTED}; text-transform: uppercase;
+            letter-spacing: 0.04em; font-weight: 500;}}
+        div[data-testid="stMetricValue"] {{font-family: "Barlow Semi Condensed", sans-serif; font-weight: 600;
+            font-size: 1.75rem; font-variant-numeric: tabular-nums;}}
+
+        /* The summary strip: the one tinted panel on the page */
+        .st-key-summary {{background: {TINT}; border-top: 3px solid {GREEN}; padding: 0.6rem 1.1rem 0.9rem;
+            margin-top: 0.5rem;}}
+        .st-key-summary div[data-testid="stMetric"] {{border-top: none; padding-top: 0.2rem;}}
+        .st-key-summary div[data-testid="stMetricValue"] {{font-size: 2.1rem; color: {GREEN};}}
+        .st-key-summary div[data-testid="stColumn"] + div[data-testid="stColumn"] {{
+            border-left: 1px solid {RULE}; padding-left: 1rem;}}
+
+        /* Thumb index: the step tabs cut into the page edge, as in the printed Bautabellen */
+        .thumb {{position: fixed; right: 0; top: 7rem; z-index: 999990; display: flex; flex-direction: column;
+            gap: 3px;}}
+        .thumb a {{display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;
+            background: {GREEN}; color: #FFFFFF; text-decoration: none; height: 3.1rem; width: 2.6rem;
+            padding-right: 0.8rem; font-family: "Barlow Semi Condensed", sans-serif; font-weight: 700;
+            font-size: 1.15rem; overflow: hidden; white-space: nowrap;
+            transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1), background 150ms ease-out;}}
+        .thumb a span {{font-weight: 600; font-size: 0.95rem; opacity: 0; transition: opacity 150ms ease-out;}}
+        .thumb a:hover, .thumb a:focus-visible {{width: 8.2rem; background: {INK};}}
+        .thumb a:hover span, .thumb a:focus-visible span {{opacity: 1;}}
+        .thumb a:focus-visible {{outline: 2px solid {INK}; outline-offset: 2px;}}
+        @media (max-width: 900px) {{.thumb {{display: none;}}}}
+        @media (prefers-reduced-motion: reduce) {{.thumb a, .thumb a span {{transition: none;}}}}
+
+        section[data-testid="stSidebar"] h2 {{font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.06em;}}
+        ::selection {{background: {GREEN}; color: #FFFFFF;}}
+        :focus-visible {{outline: 2px solid {GREEN}; outline-offset: 2px;}}
+        .empty {{background: {TINT}; border-top: 3px solid {GREEN}; padding: 1.1rem 1.3rem 0.6rem;
+            margin-top: 1.5rem; max-width: 46rem;}}
+        .empty ol {{list-style: none; padding: 0 !important; margin: 0.9rem 0 0 !important;}}
+        .empty li {{margin: 0 !important;}}
+        .empty li {{display: grid; grid-template-columns: 2rem 9.5rem 1fr; gap: 0.75rem; align-items: baseline;
+            padding: 0.55rem 0; border-top: 1px solid {RULE};}}
+        .empty .no {{background: {GREEN}; color: #FFFFFF; font-weight: 700; text-align: center;
+            font-family: "Barlow Semi Condensed", sans-serif; padding: 0.1rem 0;}}
+        .empty li span:last-child {{color: {MUTED};}}
+        @media (max-width: 640px) {{.empty li {{grid-template-columns: 2rem 1fr;}}
+            .empty li span:last-child {{grid-column: 2;}}}}
+        .sr-only {{position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+            white-space: nowrap;}}
         footer {{visibility: hidden;}}
         </style>
         """,
         unsafe_allow_html=True,
     )
+
+
+def thumb_index() -> None:
+    """Fixed step tabs on the right page edge; each jumps to its step."""
+    links = "".join(f'<a href="#{a}" aria-label="Step {n}: {label}"><span>{label}</span>{n}</a>'
+                    for a, n, label in STEPS)
+    st.markdown(f'<nav class="thumb" aria-label="Steps">{links}</nav>', unsafe_allow_html=True)
+
+
+def empty_state() -> None:
+    """First screen: what to do, and the four steps the LV will go through."""
+    rows = "".join(f'<li><span class="no">{n}</span><b>{t}</b><span>{d}</span></li>' for n, t, d in (
+        ("1", "Prices and triage", "Reference prices, the items that carry 80 % of the value"),
+        ("2", "Checks", "Three rounds of findings, each priced in € at risk"),
+        ("3", "Bid decision", "10,000 simulated tenders: win chance vs markup"),
+        ("4", "Risk report", "Excel with every finding, action and question to the client")))
+    st.markdown(f'<div class="empty"><p><b>Upload an LV</b> (GAEB or PDF) in the sidebar, or pick a sample, '
+                f'to start.</p><ol>{rows}</ol></div>', unsafe_allow_html=True)
+
+
+def step_header(index: int, title: str, hint: str = "") -> None:
+    """Section heading with its number printed in the green block, like a Bautabellen chapter."""
+    anchor, number, _ = STEPS[index]
+    hint_html = f'<span class="hint">{hint}</span>' if hint else ""
+    st.markdown(f'<div class="step-head" id="{anchor}"><span class="no" aria-hidden="true">{number}</span>'
+                f'<h2><span class="sr-only">Step {number}: </span>{title}</h2>{hint_html}</div>', unsafe_allow_html=True)
 
 
 @st.cache_data(show_spinner="Reading LV …")
@@ -255,8 +336,7 @@ def main() -> None:
     else:
         st.caption("Rules, prices and simulation run on this computer · LV text goes to the Claude API only when "
                    "you click an AI button (swappable for a local model)")
-    st.caption("Step 1 Prices · Step 2 Checks · Step 3 Bid · Step 4 Report")
-    banner_slot = st.container()
+    banner_slot = st.empty()
 
     try:
         if upload is not None:
@@ -269,12 +349,13 @@ def main() -> None:
             name = sample
             boq = load_boq((SAMPLE_DIR / sample).read_bytes(), sample)
         else:
-            st.info("Upload an LV or pick a sample in the sidebar to start.")
+            empty_state()
             return
     except Exception as exc:  # show parsing problems instead of crashing the app
         st.error(f"Could not read the LV: {exc}")
         return
 
+    thumb_index()
     check_site_setup = st.sidebar.checkbox(
         "Check project-wide site setup",
         value=upload is None and sample == PROJECT_OPTION,
@@ -337,7 +418,7 @@ def main() -> None:
         round2_findings = risks["r2_with_site_setup"]
 
     # ====================================================================== Step 1 · Prices and triage
-    st.header("Step 1 · Prices and triage")
+    step_header(0, "Prices and triage")
     tri = triage(boq, book)
     st.subheader("Where the money is")
     c1, c2, c3 = st.columns(3)
@@ -397,23 +478,20 @@ def main() -> None:
             st.rerun()
 
     # ====================================================================== Step 2 · Checks
-    st.header("Step 2 · Checks")
-    st.caption("Plain-code checks first, AI last. Approve or dismiss each finding, and change its tag or probability.")
+    step_header(1, "Checks", "Plain-code checks first, AI last")
+    st.caption("Approve or dismiss each finding, and change its tag or probability.")
 
     if ai2 and "spec" not in risks:
         values = {oz: v.value for oz, v in tri["values_by_oz"].items() if v.value}
         risks["spec"] = specialist_risks(boq, ai2, values)
     if risks.get("spec"):
         round_view("Specialist work · get subcontractor quotes (from the AI step)", f"spec::{name}", risks["spec"])
-        st.divider()
 
     round_view("Round 1 · Simple checks", f"r1::{name}", risks["r1"])
-    st.divider()
     round_view("Round 2 · Completeness and consistency",
                f"r2::{name}::{check_site_setup}", round2_findings)
 
     # ---- Round 3 (AI)
-    st.divider()
     if risks["r3"] is None:
         st.subheader("Round 3 · AI check (unclear text, missing work)")
         llm = LLM(provider=provider, api_key=api_key or None)
@@ -445,7 +523,7 @@ def main() -> None:
     bid_section(active_risks, tri["total_value"], boq, LLM(provider=provider, api_key=api_key or None))
 
     # ====================================================================== Step 4 · Risk report
-    st.header("Step 4 · Risk report")
+    step_header(3, "Risk report")
     deadline = st.date_input("Deadline for questions to the client (from the tender letter)", value=None)
     all_risks = (risks.get("spec") or []) + risks["r1"] + round2_findings + (risks["r3"] or [])
     report = build_report(boq, all_risks, st.session_state.get("last_bid"), deadline)
@@ -454,13 +532,13 @@ def main() -> None:
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
     # ---- Fill the banner at the top now that the bid of this run is known
-    with banner_slot:
+    with banner_slot.container(key="summary"):
         summary_banner(active_risks, st.session_state.get("last_bid"))
 
 
 def bid_section(risks: dict, lv_value: float, boq, llm) -> None:
     """Monte Carlo: chance of winning and expected profit per markup, with what-if sliders."""
-    st.header("Step 3 · Bid decision")
+    step_header(2, "Bid decision")
     all_risks = (risks.get("spec") or []) + risks["r1"] + risks["r2"] + (risks["r3"] or [])
     priced_in, open_list = open_risks_from(all_risks)
 
@@ -543,16 +621,16 @@ def bid_section(risks: dict, lv_value: float, boq, llm) -> None:
     x = res.markups * 100
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     fig.add_trace(go.Scatter(x=x, y=res.win_prob * 100, name="Chance of winning",
-                             line=dict(color=BLUE, width=2.5)), secondary_y=False)
+                             line=dict(color=GREEN, width=2.5)), secondary_y=False)
     fig.add_trace(go.Scatter(x=x, y=res.expected_profit, name="Expected profit",
                              line=dict(color=MID, width=2.5, dash="dot")), secondary_y=True)
     fig.add_vline(x=s["markup"] * 100, line_dash="dash", line_color=INK, line_width=1.5)
     fig.add_annotation(x=s["markup"] * 100, y=1, yref="paper", yanchor="bottom", showarrow=False,
-                       text=f"recommended {s['markup']:+.1%}", font=dict(color=INK))
+                       text=f"recommended {s['markup']:+.1%}", font=dict(color=INK, family="Barlow, sans-serif"))
     fig.update_layout(template="plotly_white", height=400, margin=dict(l=10, r=10, t=30, b=10),
-                      legend=dict(orientation="h", x=0, y=-0.22), font=dict(color=INK), hovermode="x unified")
-    fig.update_xaxes(title_text="Markup on our cost", ticksuffix="%", gridcolor=BORDER)
-    fig.update_yaxes(title_text="Chance of winning", ticksuffix="%", range=[0, 100], gridcolor=BORDER,
+                      legend=dict(orientation="h", x=0, y=-0.22), font=dict(color=INK, family="Barlow, sans-serif"), hovermode="x unified")
+    fig.update_xaxes(title_text="Markup on our cost", ticksuffix="%", gridcolor=RULE)
+    fig.update_yaxes(title_text="Chance of winning", ticksuffix="%", range=[0, 100], gridcolor=RULE,
                      secondary_y=False)
     fig.update_yaxes(title_text="Expected profit", tickprefix="€", tickformat=",.0f", showgrid=False,
                      tickmode="auto", nticks=6, secondary_y=True)
@@ -575,25 +653,24 @@ def exposure_chart(risks: dict) -> None:
         labels.append(f"After {label}")
         values.append(left)
 
-    st.divider()
     st.subheader("€ at risk left unhandled")
     fig = go.Figure(go.Scatter(
         x=labels, y=values, mode="lines+markers+text",
         text=[f"€{v:,.0f}" for v in values],
         textposition=["top right"] + ["top center"] * (len(values) - 1),
-        line=dict(color=BLUE, width=3), marker=dict(size=10),
-        fill="tozeroy", fillcolor=BLUE_FILL, cliponaxis=False,
+        line=dict(color=GREEN, width=3), marker=dict(size=10),
+        fill="tozeroy", fillcolor=GREEN_FILL, cliponaxis=False,
     ))
     fig.update_layout(
-        template="plotly_white", height=340, margin=dict(l=40, r=40, t=30, b=10), font=dict(color=INK),
+        template="plotly_white", height=340, margin=dict(l=40, r=40, t=30, b=10), font=dict(color=INK, family="Barlow, sans-serif"),
         yaxis=dict(title=None, range=[0, max(start * 1.3, 1)], tickprefix="€", tickformat=",.0f",
-                   gridcolor=BORDER),
+                   gridcolor=RULE),
         showlegend=False,
     )
     if start > 0:
         share = 1 - values[-1] / start
         fig.add_annotation(x=labels[-1], y=values[-1], text=f"{share:.0%} handled", showarrow=True,
-                           arrowhead=2, ax=0, ay=-50, font=dict(color=BLUE))
+                           arrowhead=2, ax=0, ay=-50, font=dict(color=GREEN))
     st.plotly_chart(fig, width="stretch")
     st.caption("Approving a finding with an action (ask, price in, document, get quote) counts it as handled. "
                "Dismissed findings are removed from the total.")

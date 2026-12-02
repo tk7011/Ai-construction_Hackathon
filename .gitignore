@@ -11,3 +11,7 @@ data/cache/
 
 data/competitors.json
 data/competitors.json.lock
+
+# React frontend
+web/node_modules/
+web/dist/

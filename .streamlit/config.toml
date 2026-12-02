@@ -1,11 +1,59 @@
+# Visual world: "Bautabellen" — the engineer's reference book.
+# Bottle-green shell, black + green two-colour print on white, red only for money lost.
+# The same palette lives in app/main.py (inject_style, Plotly) and app/bid_chart.py (matplotlib).
 
 [theme]
 base = "light"
-primaryColor = "#1F3A5F"
+primaryColor = "#1D4A3A"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F6FA"
-textColor = "#1B2430"
-font = "sans serif"
+secondaryBackgroundColor = "#F1F5F2"
+textColor = "#141A17"
+linkColor = "#1D4A3A"
+borderColor = "#D5DED8"
+showWidgetBorder = true
+baseRadius = "4px"
+dataframeHeaderBackgroundColor = "#E6EEE9"
+font = "Barlow, sans-serif"
+headingFont = "Barlow Semi Condensed, sans-serif"
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+headingFontSizes = ["2.6rem", "1.9rem", "1.35rem", "1.1rem", "1rem", "0.9rem"]
+chartCategoricalColors = ["#1D4A3A", "#6E9A85", "#B3261E", "#A9BFB2", "#141A17"]
+
+[[theme.fontFaces]]
+family = "Barlow"
+url = "app/static/fonts/Barlow-Regular.ttf"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Barlow"
+url = "app/static/fonts/Barlow-Medium.ttf"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Barlow"
+url = "app/static/fonts/Barlow-SemiBold.ttf"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Barlow Semi Condensed"
+url = "app/static/fonts/BarlowSemiCondensed-SemiBold.ttf"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Barlow Semi Condensed"
+url = "app/static/fonts/BarlowSemiCondensed-Bold.ttf"
+weight = 700
+
+[theme.sidebar]
+backgroundColor = "#1D4A3A"
+secondaryBackgroundColor = "#174033"
+textColor = "#EAF2ED"
+primaryColor = "#EAF2ED"
+borderColor = "#3C6A58"
+linkColor = "#EAF2ED"
+
+[server]
+enableStaticServing = true
 
 [client]
 toolbarMode = "minimal"

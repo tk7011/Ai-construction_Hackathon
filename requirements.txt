@@ -11,3 +11,6 @@ pypdfium2
 filelock
 
 matplotlib>=3.6
+fastapi
+uvicorn
+python-multipart
