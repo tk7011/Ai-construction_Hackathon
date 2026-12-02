@@ -29,5 +29,11 @@ export const api = {
   aiPrices: (sid, ai) => call(`/session/${sid}/ai/prices`, { method: 'POST', json: ai }),
   aiRound3: (sid, ai) => call(`/session/${sid}/ai/round3`, { method: 'POST', json: ai }),
   simulate: (sid, params) => call(`/session/${sid}/simulate`, { method: 'POST', json: params }),
+  job: (id) => call(`/jobs/${id}`),
+  competitors: () => call('/competitors'),
+  saveCompetitors: (rules, baseline) => call('/competitors', { method: 'PUT', json: { rules, baseline } }),
+  interpret: (note, ai) => call('/competitors/interpret', { method: 'POST', json: { note, ...ai } }),
+  history: (file) => call('/competitors/history', { method: 'POST', form: upload(file) }),
+  exampleCsvUrl: '/api/competitors/example.csv',
   reportUrl: (sid, deadline) => `/api/session/${sid}/report.xlsx${deadline ? `?deadline=${deadline}` : ''}`,
 }

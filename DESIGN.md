@@ -1,28 +1,30 @@
 # Design
 
-## React app (`web/`): "Floodlit site"
+## React app (`web/`): light analytics workspace
 
-A construction site at night under floodlights. Near-black ground, warm floodlight-white text,
-high-visibility lime for what needs action, orange for money priced in or at stake, red only for money lost.
-Inspiration for the finish level: dark dashboards with big rounded panels, pill controls, condensed display type,
-dot-matrix and hatched charts.
+Soft cards on a pale canvas, ink type with large light-weight figures, and colour that carries meaning:
+blue for money and the main series, green for what is handled or won, pink for losses and risk,
+an orange-to-blue gradient for the single insight card (the biggest open risk, and the report).
+Finish level set by the user's reference shot (light SaaS dashboard with 3D hatched funnel, dot charts,
+hatched progress bars, glass AI prompt bar, gradient insight card).
 
 | Role | Value |
 |---|---|
-| Ground | `#0E0F11` |
-| Panel / raised | `#17191C` / `#1F2226` |
-| Line | `#2B2F34` |
-| Text / muted | `#F1EEE6` / `#A3A7AD` (7.4:1 on panel) |
-| High-vis lime (actions, € at risk) | `#D4F34A` on ink `#141709` |
-| Orange (price in, biggest risk) | `#FF8A3D` |
-| Red (money lost) | `#FF5F52` |
+| Canvas / frame / card | `#E6E6E8` / `#F4F4F5` / `#FCFCFC` |
+| Line | `#E7E7EA` |
+| Ink / muted | `#0C0C0E` / `#62656D` (5.8:1 on card) |
+| Blue (money, main series) | `#2346F5`, soft `#DCE4FF` |
+| Green (handled, won, ask) | `#189A43` / `#3CC46A`, soft `#C8EED5` |
+| Pink (loss, risk, document) | `#E0367F`, soft `#FAD6E6` |
+| Orange (brand mark, get quote) | `#F29A12`, soft `#FDE7C2` |
 
-Type: Archivo variable (wdth axis, self-hosted via `@fontsource-variable/archivo`). Display = 72 % width,
-800 weight, uppercase; figures = 80 % width, 800. Radii 26 / 18 / pill.
+Type: Inter variable (opsz axis, self-hosted via `@fontsource-variable/inter`), figures at weight 400 with
+tight tracking. Radii 34 (frame) / 24 (cards) / 12 (controls).
 
-Components: step pills with counts, KPI strip with one lime hero, the one glowing "danger" card for the biggest
-open risk, AI bar for the model steps, hand-drawn SVG charts in `web/src/Charts.jsx` (burn-down bars,
-markup curve, competitor range pills, dot-matrix tenders, hatched loss bars). All tokens live in `web/src/index.css`.
+Components (`web/src/App.jsx`, `web/src/Charts.jsx`): black-pill step navigation, KPI cards with dot clusters,
+3D funnel of € at risk through the checks, hatched breakdown bars, glass AI prompt bar with live model status
+and job progress, gradient insight card, markup curve (blue area + pink step line), hatched competitor ranges,
+dot-matrix tenders, striped profit steps, competitor-profile editor. Tokens live in `web/src/index.css`.
 
 ## Streamlit app (`app/`): "Bautabellen"
 

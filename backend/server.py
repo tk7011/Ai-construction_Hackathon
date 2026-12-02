@@ -8,9 +8,11 @@ Run from the repo root:
 from __future__ import annotations
 
 import io
+import json
 import os
 import sys
 import tempfile
+import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
@@ -23,6 +25,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from filelock import FileLock
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.ai_prices import classify_and_price, specialist_risks  # noqa: E402
+from core.competitors import COLUMNS, MATERIALS, TEXT, features, history_rules, resolve, validate  # noqa: E402
 from core.importer import SUPPORTED, load_any, load_project  # noqa: E402
 from core.llm import LLM  # noqa: E402
 from core.models import BoQ, Risk  # noqa: E402
@@ -43,6 +47,7 @@ from core.triage import triage  # noqa: E402
 
 PRIVATE_DIR = ROOT / "data" / "private"      # challenge LVs and priced GAEB files, git-ignored
 DEMO_FILE = ROOT / "data" / "sample" / "LV_Demo_Erdarbeiten.pdf"
+COMPETITORS_FILE = ROOT / "data" / "competitors.json"   # approved bidder profiles, shared with the Streamlit app
 ROUNDS = ("spec", "r1", "r2", "r3")
 TAGS = ("ask", "price_in", "document", "get_quote", "flag")
 
@@ -329,46 +334,183 @@ def llm_status(body: AIRequest):
     return {"ok": ok, "message": msg}
 
 
-@app.post("/api/session/{sid}/ai/prices")
-def ai_prices(sid: str, body: AIRequest):
-    s = get(sid)
-    llm = llm_for(body.provider, body.api_key, max_tokens=8000)
+# AI steps take from seconds to minutes, so they run in a thread; the browser polls /api/jobs/{id}
+JOBS: dict[str, dict] = {}
+
+
+def start_job(sid: str, label: str, work) -> dict:
+    job_id = uuid.uuid4().hex
+    job = {"id": job_id, "sid": sid, "label": label, "progress": 0.0, "message": "Starting …", "done": False,
+           "error": None}
+    JOBS[job_id] = job
+
+    def progress(fraction: float, text: str) -> None:
+        job["progress"], job["message"] = max(0.0, min(float(fraction), 1.0)), text
+
+    def run():
+        try:
+            work(progress)
+            job["progress"], job["message"] = 1.0, "Done"
+        except Exception as exc:  # shown to the estimator next to the button
+            job["error"] = str(exc) or exc.__class__.__name__
+        finally:
+            job["done"] = True
+
+    threading.Thread(target=run, daemon=True).start()
+    return job
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str):
+    if job_id not in JOBS:
+        raise HTTPException(404, "Job not found.")
+    job = JOBS[job_id]
+    out = {k: v for k, v in job.items() if k != "sid"}
+    if job["done"] and not job["error"] and job["sid"] in SESSIONS:
+        out["state"] = state_json(job["sid"], SESSIONS[job["sid"]])
+    return out
+
+
+def ready_llm(body: AIRequest, max_tokens: int = 4000) -> LLM:
+    llm = llm_for(body.provider, body.api_key, max_tokens=max_tokens)
     ok, msg = llm.available()
     if not ok:
         raise HTTPException(400, msg)
-    book, _ = pricebook(s)
-    tri = triage(s.boq, book)
-    needs = {v.item.oz for v in tri["unpriced"]}
-    try:
-        s.ai2 = classify_and_price(s.boq, llm, needs, s.own_trades)
-    except Exception as exc:
-        raise HTTPException(502, f"AI step failed: {exc}") from exc
-    book, _ = pricebook(s)
-    tri = triage(s.boq, book)
-    values = {oz: v.value for oz, v in tri["values_by_oz"].items() if v.value}
-    s.risks["spec"] = approve_all(specialist_risks(s.boq, s.ai2, values))
-    return state_json(sid, s)
+    return llm
+
+
+@app.post("/api/session/{sid}/ai/prices")
+def ai_prices(sid: str, body: AIRequest):
+    s = get(sid)
+    llm = ready_llm(body, max_tokens=8000)
+
+    def work(progress):
+        book, _ = pricebook(s)
+        needs = {v.item.oz for v in triage(s.boq, book)["unpriced"]}
+        s.ai2 = classify_and_price(s.boq, llm, needs, s.own_trades, progress=progress)
+        book, _ = pricebook(s)
+        tri = triage(s.boq, book)
+        values = {oz: v.value for oz, v in tri["values_by_oz"].items() if v.value}
+        s.risks["spec"] = approve_all(specialist_risks(s.boq, s.ai2, values))
+
+    return start_job(sid, "AI prices", work)
 
 
 @app.post("/api/session/{sid}/ai/round3")
 def ai_round3(sid: str, body: AIRequest):
     s = get(sid)
-    llm = llm_for(body.provider, body.api_key)
-    ok, msg = llm.available()
-    if not ok:
-        raise HTTPException(400, msg)
-    book, _ = pricebook(s)
+    llm = ready_llm(body)
+
+    def work(progress):
+        book, _ = pricebook(s)
+        review = review_items(s.boq, llm, s.own_trades, progress=lambda f, t: progress(f * 0.7, t))
+        missing = find_missing(s.boq, llm, progress=lambda f, t: progress(0.7 + f * 0.3, t))
+        tri = triage(s.boq, book)
+        values = {oz: v.value for oz, v in tri["values_by_oz"].items() if v.value}
+        s.risks["r3"] = approve_all(to_risks(s.boq, review, missing, values,
+                                             existing=(s.risks["r1"] or []) + round2(s, book)))
+        s.llm_stats = {"calls": llm.calls, "cache_hits": llm.cache_hits,
+                       "tokens_in": llm.input_tokens, "tokens_out": llm.output_tokens}
+
+    return start_job(sid, "AI check", work)
+
+
+# ------------------------------------------------------------------------------------- competitors
+COMPETITOR_PROMPT = """Convert estimator observations to draft bidder rules. Return {"rules":[...]}.
+One object per bidder and condition. Supported columns: """ + ", ".join(COLUMNS) + """.
+Use only applicable keys. region, trade, building_type and material are text;
+material must be Holz, Beton, Stahl, Glas or Ziegel. value_from is inclusive, value_below exclusive (EUR).
+min_share_pct is the share of items mentioning the material. markup_shift_pp shifts the typical
+markup in percentage points. market_gap_pct scales the bid relative to the market. markup_sd_pp is spread.
+bid_probability_pct is participation, never win rate. Keep comparisons to our bid in evidence for
+manual review; there is no historical own-bid benchmark here. An aggressive bidder can be given an
+illustrative negative shift; mark any assumed number explicitly in evidence. Quote the observation.
+All percentages use percentage units. Leave unknown fields null."""
+
+EXAMPLE_HISTORY = """tender,region,bidder,bid_eur,winner
+School-01,Rosenheim,Müller Bau,970000,yes
+School-01,Rosenheim,Schmidt GmbH,1030000,no
+School-02,Rosenheim,Müller Bau,1940000,yes
+School-02,Rosenheim,Schmidt GmbH,2060000,no
+"""
+
+
+def approved_profiles() -> list[dict]:
+    return validate(json.loads(COMPETITORS_FILE.read_text(encoding="utf-8"))) if COMPETITORS_FILE.exists() else []
+
+
+def profiles_json(rows: list[dict]) -> dict:
+    names = list({r["name"].casefold(): r["name"] for r in rows}.values())
+    return {"rules": rows, "names": names, "columns": list(COLUMNS), "text": sorted(TEXT),
+            "materials": list(MATERIALS)}
+
+
+@app.get("/api/competitors")
+def competitors():
+    return profiles_json(approved_profiles())
+
+
+class Profiles(BaseModel):
+    rules: list[dict]
+    baseline: list[dict]
+
+
+@app.put("/api/competitors")
+def save_competitors(body: Profiles):
+    """Approve and save the table. Refuses when someone else saved in between (baseline check)."""
     try:
-        review = review_items(s.boq, llm, s.own_trades)
-        missing = find_missing(s.boq, llm)
+        cleaned = validate(body.rules)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    COMPETITORS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(COMPETITORS_FILE) + ".lock", timeout=5):
+        if approved_profiles() != validate(body.baseline):
+            raise HTTPException(409, "Profiles changed in another session. Reload approved profiles before saving.")
+        with tempfile.NamedTemporaryFile(dir=COMPETITORS_FILE.parent, delete=False, mode="w", encoding="utf-8") as f:
+            json.dump(cleaned, f, ensure_ascii=False, indent=2)
+        try:
+            os.replace(f.name, COMPETITORS_FILE)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+    return profiles_json(cleaned)
+
+
+class Observation(AIRequest):
+    note: str
+
+
+@app.post("/api/competitors/interpret")
+def interpret_observation(body: Observation):
+    """AI turns a free-text observation into draft rules (not saved until approved)."""
+    if not body.note.strip():
+        raise HTTPException(400, "Write an observation first.")
+    llm = ready_llm(body)
+    try:
+        draft = llm.ask_json(COMPETITOR_PROMPT, body.note)
+        if not isinstance(draft, dict) or not isinstance(draft.get("rules"), list) or not draft["rules"]:
+            raise ValueError("The model did not return any rules.")
+        rules = validate(draft["rules"])
     except Exception as exc:
-        raise HTTPException(502, f"AI check failed: {exc}") from exc
-    tri = triage(s.boq, book)
-    values = {oz: v.value for oz, v in tri["values_by_oz"].items() if v.value}
-    s.risks["r3"] = approve_all(to_risks(s.boq, review, missing, values, existing=(s.risks["r1"] or []) + round2(s, book)))
-    s.llm_stats = {"calls": llm.calls, "cache_hits": llm.cache_hits,
-                   "tokens_in": llm.input_tokens, "tokens_out": llm.output_tokens}
-    return state_json(sid, s)
+        raise HTTPException(502, f"Could not interpret the observation: {exc}") from exc
+    for r in rules:
+        r["evidence"] = body.note + " | " + r["evidence"]
+    return {"rules": rules}
+
+
+@app.post("/api/competitors/history")
+async def summarize_history(file: UploadFile = File(...)):
+    """Past tender results (CSV) → one draft rule per bidder and region (market gap vs the tender median)."""
+    try:
+        rules = history_rules((await file.read()).decode("utf-8-sig"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"rules": rules}
+
+
+@app.get("/api/competitors/example.csv")
+def example_history():
+    return StreamingResponse(io.BytesIO(EXAMPLE_HISTORY.encode("utf-8")), media_type="text/csv",
+                             headers={"Content-Disposition": 'attachment; filename="tender_history.csv"'})
 
 
 class BidParams(BaseModel):
@@ -381,6 +523,9 @@ class BidParams(BaseModel):
     spread: float = 0.05
     min_margin: float = 0.01
     material: float = 0.0
+    region: str = ""
+    building_type: str = ""
+    bidders: list[str] = []              # approved bidder names taking part in this tender
 
 
 def histogram(values: np.ndarray, bins: int = 48) -> dict:
@@ -406,7 +551,11 @@ def run_simulation(sid: str, p: BidParams):
     cost = direct * (1 + p.bgk + p.agk)
     if p.award_rule not in ("lowest", "second_lowest"):
         raise HTTPException(400, "award_rule must be lowest or second_lowest")
-    inp = SimInput(bidders=[], cost_estimate=cost, n_competitors=max(1, min(p.n_competitors, 12)),
+    n_comp = max(1, min(p.n_competitors, 12))
+    selected = p.bidders[:n_comp]
+    project = features(s.boq, lv_value, p.region, p.building_type)
+    bidders = resolve(approved_profiles(), project, selected, p.competitor_markup, 0.02) if selected else []
+    inp = SimInput(bidders=bidders, cost_estimate=cost, n_competitors=n_comp,
                    competitor_markup_mean=p.competitor_markup, estimating_error_sd=p.spread,
                    min_margin=p.min_margin, award_rule=p.award_rule, priced_in_eur=priced_in,
                    open_risks=open_list, material_change=p.material)
@@ -427,6 +576,9 @@ def run_simulation(sid: str, p: BidParams):
                               key=lambda e: e["p50"]),
         "tenders": {**histogram(np.asarray(res.decisive_bid, dtype=float)), "our_bid": res.best_bid},
         "profit": histogram(profit[won]) if won.any() else {"edges": [], "counts": []},
+        "bidders": [{"name": n, "markup": m, "spread": sd, "participation": pr, "market_gap": g}
+                    for n, m, sd, pr, g in bidders],
+        "loss_shares": res.loss_shares,
     }
 
 
